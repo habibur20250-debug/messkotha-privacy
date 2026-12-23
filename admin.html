@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MessKotha Admin Panel</title>
+<style>
+  :root{
+    --green:#1b7a43; --green-dark:#145c32; --green-soft:#e6f4ec;
+    --bg:#f4f7f5; --card:#ffffff; --text:#1c2b22; --muted:#5f7267;
+    --border:#d8e4dc; --red:#b3261e; --red-soft:#fdecea; --amber:#8a5a00;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--green);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{font-size:20px;margin:0;font-weight:700}
+  header .sub{opacity:.9;font-size:13px}
+  header .spacer{flex:1}
+  .wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 1px 3px rgba(20,60,35,.06)}
+  .hidden{display:none !important}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--border);background:#fff;padding:9px 16px;font-weight:600}
+  button:hover{filter:brightness(.97)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .btn-green{background:var(--green);border-color:var(--green);color:#fff}
+  .btn-green:hover{background:var(--green-dark)}
+  .btn-red{background:var(--red);border-color:var(--red);color:#fff}
+  .btn-ghost{background:transparent;border-color:rgba(255,255,255,.6);color:#fff}
+  input[type=email],input[type=password],input[type=text],input[type=search]{
+    font:inherit;width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:10px;margin:6px 0 12px;background:#fff}
+  label{font-size:14px;font-weight:600}
+  .login-box{max-width:420px;margin:40px auto}
+  .login-box h2{margin-top:0}
+  .muted{color:var(--muted);font-size:14px}
+  .error{background:var(--red-soft);color:var(--red);border:1px solid #f2c6c2;border-radius:10px;padding:12px 14px;margin:12px 0;font-size:14px}
+  .notice{background:var(--green-soft);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin:12px 0;font-size:14px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:18px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
+  .stat .num{font-size:30px;font-weight:800;color:var(--green-dark);line-height:1.1}
+  .stat .lbl{color:var(--muted);font-size:14px;margin-top:4px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .toolbar input[type=search]{flex:1;min-width:200px;margin:0}
+  .table-wrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word}
+  th{background:var(--green-soft);font-weight:700;white-space:nowrap}
+  tbody tr.clickable{cursor:pointer}
+  tbody tr.clickable:hover{background:#f0f7f2}
+  .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;background:var(--green-soft);padding:2px 8px;border-radius:6px;white-space:nowrap}
+  .uid{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--muted)}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+  .tabs button.active{background:var(--green);color:#fff;border-color:var(--green)}
+  .spinner{width:34px;height:34px;border:4px solid var(--green-soft);border-top-color:var(--green);border-radius:50%;animation:spin .8s linear infinite;margin:26px auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .center{text-align:center}
+  .danger{border-color:#f2c6c2;background:#fffafa}
+  .danger h3{color:var(--red);margin-top:0}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 24px;font-size:14px;margin:10px 0}
+  .kv b{color:var(--muted);font-weight:600}
+  @media (max-width:600px){ header h1{font-size:17px} .wrap{padding:14px 10px 50px} th,td{padding:8px} }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>MessKotha Admin Panel</h1>
+    <div class="sub">সব user আর mess-এর তথ্য এক জায়গায়</div>
+  </div>
+  <div class="spacer"></div>
+  <span id="admin-email" class="sub hidden"></span>
+  <button id="btn-refresh" class="btn-ghost hidden" type="button">↻ আবার লোড করো</button>
+  <button id="btn-signout" class="btn-ghost hidden" type="button">Sign out</button>
+</header>
+
+<div class="wrap">
+
+  <!-- লোড হচ্ছে -->
+  <div id="view-loading" class="card center">
+    <div class="spinner"></div>
+    <p class="muted">একটু অপেক্ষা করো, লোড হচ্ছে…</p>
+  </div>
+
+  <!-- লগইন -->
+  <div id="view-login" class="card login-box hidden">
+    <h2>Admin লগইন</h2>
+    <p class="muted">এই panel শুধু admin-এর জন্য। তোমার admin ইমেইল দিয়ে লগইন করো।</p>
+    <div id="login-error" class="error hidden"></div>
+    <button id="btn-google" class="btn-green" type="button" style="width:100%">Google দিয়ে লগইন করো</button>
+    <p class="center muted" style="margin:16px 0 4px">— অথবা ইমেইল দিয়ে —</p>
+    <label for="login-email">ইমেইল</label>
+    <input id="login-email" type="email" autocomplete="email" placeholder="তোমার admin ইমেইল">
+    <label for="login-password">পাসওয়ার্ড</label>
+    <input id="login-password" type="password" autocomplete="current-password" placeholder="পাসওয়ার্ড">
+    <button id="btn-email-login" type="button" style="width:100%">ইমেইল দিয়ে লগইন করো</button>
+  </div>
+
+  <!-- access নেই -->
+  <div id="view-denied" class="card login-box hidden">
+    <h2>দুঃখিত, access নেই</h2>
+    <p>এই অ্যাকাউন্ট দিয়ে admin panel-এ ঢোকা যাবে না। শুধু admin-এর ইমেইল দিয়েই ঢোকা যায়।</p>
+    <p class="muted" id="denied-email"></p>
+    <button id="btn-denied-signout" class="btn-green" type="button">Sign out করে আবার চেষ্টা করো</button>
+  </div>
+
+  <!-- ড্যাশবোর্ড + mess তালিকা -->
+  <div id="view-main" class="hidden">
+    <div id="main-error" class="error hidden"></div>
+    <div class="stats">
+      <div class="stat"><div class="num" id="stat-messes">—</div><div class="lbl">মোট mess</div></div>
+      <div class="stat"><div class="num" id="stat-users">—</div><div class="lbl">মোট user (আলাদা অ্যাকাউন্ট)</div></div>
+      <div class="stat"><div class="num" id="stat-members">—</div><div class="lbl">মোট সদস্যের রেকর্ড</div></div>
+      <div class="stat"><div class="num" id="stat-last" style="font-size:19px;padding-top:6px">—</div><div class="lbl">সবশেষ বদলানো mess</div></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">সব mess</h2>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="mess-এর নাম বা join code দিয়ে খোঁজো…">
+      </div>
+      <div id="list-loading" class="center hidden"><div class="spinner"></div><p class="muted">mess-এর তালিকা লোড হচ্ছে…</p></div>
+      <div class="table-wrap">
+        <table id="mess-table">
+          <thead><tr>
+            <th>mess-এর নাম</th><th>Join code</th><th>মালিক (owner)</th>
+            <th>সদস্য সংখ্যা</th><th>সবশেষ বদল</th>
+          </tr></thead>
+          <tbody id="mess-rows"></tbody>
+        </table>
+      </div>
+      <p id="list-empty" class="muted hidden">কোনো mess পাওয়া যায়নি।</p>
+      <p class="muted">কোনো mess-এর উপর চাপ দিলে তার ভেতরের সব তথ্য দেখতে পাবে।</p>
+    </div>
+  </div>
+
+  <!-- mess-এর বিস্তারিত -->
+  <div id="view-detail" class="hidden">
+    <button id="btn-back" type="button">← সব mess-এর তালিকায় ফিরে যাও</button>
+    <div class="card" style="margin-top:14px">
+      <h2 id="detail-title" style="margin-top:0">mess</h2>
+      <div class="kv" id="detail-kv"></div>
+      <div id="detail-error" class="error hidden"></div>
+      <div class="tabs" id="detail-tabs"></div>
+      <div id="detail-loading" class="center hidden"><div class="spinner"></div><p class="muted">তথ্য লোড হচ্ছে…</p></div>
+      <p class="muted" id="detail-count"></p>
+      <div class="table-wrap" id="detail-table-wrap"></div>
+    </div>
+
+    <div class="card danger">
+      <h3>⚠ এই mess মুছে ফেলো</h3>
+      <p>মুছে ফেললে এই mess-এর <b>সব ক্লাউড তথ্য</b> (সদস্য, মিল, বাজার, হিসাব — সব) চিরদিনের জন্য মুছে যাবে, আর সদস্যরা ক্লাউডে আর এই mess পাবে না। ফোনে থাকা হিসাব মুছবে না। <b>এটা ফেরানো যাবে না।</b></p>
+      <p class="muted">নিশ্চিত হতে নিচে এই mess-এর join code হুবহু লেখো: <span class="code" id="delete-code-hint"></span></p>
+      <input id="delete-confirm" type="text" placeholder="join code লেখো" autocomplete="off">
+      <button id="btn-delete" class="btn-red" type="button" disabled>mess মুছে ফেলো</button>
+      <div id="delete-error" class="error hidden"></div>
+      <p class="muted hidden" id="delete-progress"></p>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup,
+  signInWithEmailAndPassword, onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getFirestore, collection, getDocs, doc, deleteDoc,
+  writeBatch, getCountFromServer
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// এই config public — ওয়েব পেজে থাকা স্বাভাবিক। আসল নিরাপত্তা
+// Firestore rules-এ: শুধু admin ইমেইলই সব তথ্য পড়তে পারে।
+const firebaseConfig = {
+  apiKey: "AIzaSyCiMjdR7jr781D1-Gw6f5ZrfBm8bFbVm3s",
+  authDomain: "messkotha-a456a.firebaseapp.com",
+  projectId: "messkotha-a456a",
+  storageBucket: "messkotha-a456a.firebasestorage.app",
+  messagingSenderId: "519858599121"
+};
+const ADMIN_EMAIL = "habibur20250@gmail.com";
+
+const SUBCOLLECTIONS = [
+  { id: "months",       label: "মাস (months)" },
+  { id: "members",      label: "সদস্য (members)" },
+  { id: "meals",        label: "মিল (meals)" },
+  { id: "bazarExpenses",label: "বাজার (bazarExpenses)" },
+  { id: "deposits",     label: "জমা (deposits)" },
+  { id: "fixedBills",   label: "বিল (fixedBills)" },
+  { id: "duties",       label: "দায়িত্ব (duties)" }
+];
+const MAX_ROWS = 200;
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const $ = (id) => document.getElementById(id);
+const views = ["view-loading", "view-login", "view-denied", "view-main", "view-detail"];
+function show(viewId) {
+  for (const v of views) $(v).classList.toggle("hidden", v !== viewId);
+}
+function esc(v) {
+  return String(v ?? "")
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+function showError(id, msg) {
+  const el = $(id);
+  if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+}
+function friendlyError(err) {
+  const code = err && err.code ? String(err.code) : "";
+  if (code.includes("permission-denied"))
+    return "তথ্য পড়ার অনুমতি পাওয়া যাচ্ছে না। Firestore rules-এর নতুন (v3 admin) সংস্করণ Publish করা হয়েছে কিনা দেখো।";
+  if (code.includes("popup-closed") || code.includes("cancelled-popup"))
+    return "লগইনের জানালাটা বন্ধ হয়ে গেছে। আবার চেষ্টা করো।";
+  if (code.includes("unauthorized-domain"))
+    return "এই ওয়েবসাইটের ঠিকানা Firebase-এ অনুমোদিত নয়। Firebase Console > Authentication > Settings > Authorized domains-এ এই domain যোগ করতে হবে।";
+  if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found"))
+    return "ইমেইল বা পাসওয়ার্ড ঠিক হয়নি। আবার দেখে লেখো।";
+  if (code.includes("network"))
+    return "ইন্টারনেটে সমস্যা হচ্ছে। সংযোগ দেখে আবার চেষ্টা করো।";
+  return "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করো। (" + (code || (err && err.message) || "unknown") + ")";
+}
+
+// তারিখ বোঝা: Timestamp, মিলিসেকেন্ড সংখ্যা, বা সেকেন্ড সংখ্যা — সবই চলবে
+function toDate(v) {
+  if (v == null) return null;
+  if (typeof v === "object" && typeof v.toDate === "function") {
+    try { return v.toDate(); } catch { return null; }
+  }
+  if (typeof v === "number" && v > 0) {
+    const ms = v < 1e12 ? v * 1000 : v;
+    const d = new Date(ms);
+    return isNaN(d) ? null : d;
+  }
+  return null;
+}
+function fmtDate(v) {
+  const d = toDate(v);
+  if (!d) return "—";
+  return d.toLocaleString("bn-BD", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+const DATE_KEYS = new Set(["updatedAt", "createdAt", "date", "timestamp", "lastSyncAt"]);
+function fmtValue(key, v) {
+  if (v == null || v === "") return "—";
+  if (typeof v === "boolean") return v ? "হ্যাঁ" : "না";
+  if (DATE_KEYS.has(key)) { const d = fmtDate(v); if (d !== "—") return d; }
+  if (typeof v === "object" && typeof v.toDate === "function") return fmtDate(v);
+  if (Array.isArray(v)) return v.length ? v.map((x) => fmtValue(key, x)).join(", ") : "—";
+  if (typeof v === "object") {
+    const s = JSON.stringify(v);
+    return s.length > 160 ? s.slice(0, 160) + "…" : s;
+  }
+  return String(v);
+}
+function shortUid(uid) {
+  const s = String(uid || "");
+  return s.length > 10 ? s.slice(0, 6) + "…" + s.slice(-4) : (s || "—");
+}
+
+// ---------- লগইন ----------
+$("btn-google").addEventListener("click", async () => {
+  showError("login-error", "");
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch (err) { showError("login-error", friendlyError(err)); }
+});
+$("btn-email-login").addEventListener("click", async () => {
+  showError("login-error", "");
+  const email = $("login-email").value.trim();
+  const password = $("login-password").value;
+  if (!email || !password) { showError("login-error", "ইমেইল আর পাসওয়ার্ড দুটোই লেখো।"); return; }
+  try { await signInWithEmailAndPassword(auth, email, password); }
+  catch (err) { showError("login-error", friendlyError(err)); }
+});
+$("login-password").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("btn-email-login").click();
+});
+async function doSignOut() { try { await signOut(auth); } catch { /* ignore */ } }
+$("btn-signout").addEventListener("click", doSignOut);
+$("btn-denied-signout").addEventListener("click", doSignOut);
+$("btn-refresh").addEventListener("click", () => loadMesses());
+
+let messes = [];
+let currentMess = null;
+let detailCache = {};
+
+onAuthStateChanged(auth, (user) => {
+  if (!user) {
+    $("admin-email").classList.add("hidden");
+    $("btn-signout").classList.add("hidden");
+    $("btn-refresh").classList.add("hidden");
+    show("view-login");
+    return;
+  }
+  const email = (user.email || "").toLowerCase();
+  if (email !== ADMIN_EMAIL || user.emailVerified !== true) {
+    // admin নয় — কোনো তথ্য লোড করা হবে না
+    $("admin-email").classList.add("hidden");
+    $("btn-signout").classList.add("hidden");
+    $("btn-refresh").classList.add("hidden");
+    $("denied-email").textContent =
+      "লগইন করা অ্যাকাউন্ট: " + (user.email || "(ইমেইল নেই)") +
+      (email === ADMIN_EMAIL && !user.emailVerified
+        ? " — এই ইমেইলটা এখনো verified নয়। Google দিয়ে লগইন করো, অথবা আগে ইমেইল verify করো।"
+        : "");
+    show("view-denied");
+    return;
+  }
+  $("admin-email").textContent = user.email;
+  $("admin-email").classList.remove("hidden");
+  $("btn-signout").classList.remove("hidden");
+  $("btn-refresh").classList.remove("hidden");
+  show("view-main");
+  loadMesses();
+});
+
+// ---------- mess তালিকা ----------
+async function loadMesses() {
+  showError("main-error", "");
+  $("list-loading").classList.remove("hidden");
+  try {
+    const snap = await getDocs(collection(db, "messes"));
+    messes = snap.docs.map((d) => ({ code: d.id, ...d.data() }));
+    messes.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+    renderStats();
+    renderList();
+    countMemberRecords();
+  } catch (err) {
+    showError("main-error", friendlyError(err));
+  } finally {
+    $("list-loading").classList.add("hidden");
+  }
+}
+
+function renderStats() {
+  $("stat-messes").textContent = messes.length.toLocaleString("bn-BD");
+  const uids = new Set();
+  for (const m of messes) {
+    if (m.ownerUid) uids.add(m.ownerUid);
+    if (Array.isArray(m.memberUids)) for (const u of m.memberUids) uids.add(u);
+  }
+  $("stat-users").textContent = uids.size.toLocaleString("bn-BD");
+  const last = messes[0];
+  $("stat-last").textContent = last ? (last.name || last.code) : "—";
+  $("stat-last").title = last ? fmtDate(last.updatedAt) : "";
+}
+
+async function countMemberRecords() {
+  if (messes.length > 100) { $("stat-members").textContent = "—"; return; }
+  try {
+    let total = 0;
+    for (const m of messes) {
+      const c = await getCountFromServer(collection(db, "messes", m.code, "members"));
+      total += c.data().count;
+    }
+    $("stat-members").textContent = total.toLocaleString("bn-BD");
+  } catch { $("stat-members").textContent = "—"; }
+}
+
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const rows = messes.filter((m) =>
+    !q || String(m.name || "").toLowerCase().includes(q) || m.code.toLowerCase().includes(q));
+  $("mess-rows").innerHTML = rows.map((m) => `
+    <tr class="clickable" data-code="${esc(m.code)}">
+      <td><b>${esc(m.name || "(নাম নেই)")}</b></td>
+      <td><span class="code">${esc(m.code)}</span></td>
+      <td><span class="uid" title="${esc(m.ownerUid || "")}">${esc(shortUid(m.ownerUid))}</span></td>
+      <td>${Array.isArray(m.memberUids) ? m.memberUids.length.toLocaleString("bn-BD") : "—"}</td>
+      <td>${esc(fmtDate(m.updatedAt))}</td>
+    </tr>`).join("");
+  $("list-empty").classList.toggle("hidden", rows.length > 0);
+  for (const tr of document.querySelectorAll("#mess-rows tr")) {
+    tr.addEventListener("click", () => openDetail(tr.dataset.code));
+  }
+}
+$("search").addEventListener("input", renderList);
+
+// ---------- mess-এর বিস্তারিত ----------
+function openDetail(code) {
+  currentMess = messes.find((m) => m.code === code) || { code };
+  detailCache = {};
+  show("view-detail");
+  showError("detail-error", "");
+  showError("delete-error", "");
+  $("delete-progress").classList.add("hidden");
+  $("delete-confirm").value = "";
+  $("btn-delete").disabled = true;
+  $("delete-code-hint").textContent = code;
+
+  const m = currentMess;
+  $("detail-title").textContent = m.name || "(নাম নেই)";
+  $("detail-kv").innerHTML = `
+    <div><b>Join code:</b> <span class="code">${esc(m.code)}</span></div>
+    <div><b>মালিক (owner UID):</b> <span class="uid">${esc(m.ownerUid || "—")}</span></div>
+    <div><b>সদস্য সংখ্যা:</b> ${Array.isArray(m.memberUids) ? m.memberUids.length.toLocaleString("bn-BD") : "—"}</div>
+    <div><b>সবশেষ বদল:</b> ${esc(fmtDate(m.updatedAt))}</div>
+    <div style="grid-column:1/-1"><b>সদস্যদের UID:</b> <span class="uid">${esc(Array.isArray(m.memberUids) ? m.memberUids.join(", ") : "—")}</span></div>`;
+
+  $("detail-tabs").innerHTML = SUBCOLLECTIONS.map((s, i) =>
+    `<button type="button" data-sub="${esc(s.id)}" class="${i === 0 ? "active" : ""}">${esc(s.label)}</button>`
+  ).join("");
+  for (const btn of document.querySelectorAll("#detail-tabs button")) {
+    btn.addEventListener("click", () => {
+      for (const b of document.querySelectorAll("#detail-tabs button")) b.classList.remove("active");
+      btn.classList.add("active");
+      loadSubcollection(btn.dataset.sub);
+    });
+  }
+  loadSubcollection(SUBCOLLECTIONS[0].id);
+  window.scrollTo({ top: 0 });
+}
+
+$("btn-back").addEventListener("click", () => { show("view-main"); });
+
+const PREFERRED_KEYS = ["name", "messName", "monthYear", "phone", "amount", "mealCount",
+  "date", "isClosed", "deleted", "updatedAt"];
+async function loadSubcollection(subId) {
+  const label = (SUBCOLLECTIONS.find((s) => s.id === subId) || {}).label || subId;
+  showError("detail-error", "");
+  if (detailCache[subId]) { renderSubTable(label, detailCache[subId]); return; }
+  $("detail-loading").classList.remove("hidden");
+  $("detail-table-wrap").innerHTML = "";
+  $("detail-count").textContent = "";
+  try {
+    const snap = await getDocs(collection(db, "messes", currentMess.code, subId));
+    const docs = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
+    detailCache[subId] = docs;
+    renderSubTable(label, docs);
+  } catch (err) {
+    showError("detail-error", friendlyError(err));
+  } finally {
+    $("detail-loading").classList.add("hidden");
+  }
+}
+
+function renderSubTable(label, docs) {
+  const shown = docs.slice(0, MAX_ROWS);
+  $("detail-count").textContent = docs.length === 0
+    ? label + ": কোনো তথ্য নেই।"
+    : label + ": মোট " + docs.length.toLocaleString("bn-BD") + "টা রেকর্ড" +
+      (docs.length > MAX_ROWS ? " (প্রথম " + MAX_ROWS.toLocaleString("bn-BD") + "টা দেখানো হচ্ছে)" : "") + "।";
+  if (docs.length === 0) { $("detail-table-wrap").innerHTML = ""; return; }
+
+  const keySet = new Set();
+  for (const d of shown) for (const k of Object.keys(d)) if (k !== "_id") keySet.add(k);
+  const keys = [...keySet].sort((a, b) => {
+    const ia = PREFERRED_KEYS.indexOf(a), ib = PREFERRED_KEYS.indexOf(b);
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    return a.localeCompare(b);
+  });
+
+  const head = "<tr><th>রেকর্ড ID</th>" + keys.map((k) => `<th>${esc(k)}</th>`).join("") + "</tr>";
+  const body = shown.map((d) =>
+    `<tr><td><span class="uid">${esc(shortUid(d._id))}</span></td>` +
+    keys.map((k) => `<td>${esc(fmtValue(k, d[k]))}</td>`).join("") + "</tr>"
+  ).join("");
+  $("detail-table-wrap").innerHTML = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+
+// ---------- mess মোছা ----------
+$("delete-confirm").addEventListener("input", () => {
+  $("btn-delete").disabled =
+    !currentMess || $("delete-confirm").value.trim() !== currentMess.code;
+});
+
+$("btn-delete").addEventListener("click", async () => {
+  if (!currentMess) return;
+  const code = currentMess.code;
+  if ($("delete-confirm").value.trim() !== code) return;
+  showError("delete-error", "");
+  $("btn-delete").disabled = true;
+  const progress = $("delete-progress");
+  progress.classList.remove("hidden");
+  try {
+    for (const sub of SUBCOLLECTIONS) {
+      progress.textContent = "মুছছি… " + sub.label;
+      // ব্যাচে ব্যাচে মোছা (এক ব্যাচে সর্বোচ্চ ৫০০টা)
+      while (true) {
+        const snap = await getDocs(collection(db, "messes", code, sub.id));
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        snap.docs.slice(0, 400).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        if (snap.size <= 400) break;
+      }
+    }
+    progress.textContent = "মুছছি… mess-এর মূল রেকর্ড";
+    await deleteDoc(doc(db, "messes", code));
+    progress.textContent = "হয়ে গেছে — mess মুছে ফেলা হয়েছে।";
+    messes = messes.filter((m) => m.code !== code);
+    currentMess = null;
+    renderStats();
+    renderList();
+    countMemberRecords();
+    show("view-main");
+  } catch (err) {
+    showError("delete-error", friendlyError(err));
+    progress.classList.add("hidden");
+    $("btn-delete").disabled = $("delete-confirm").value.trim() !== code;
+  }
+});
+</script>
+</body>
+</html>
