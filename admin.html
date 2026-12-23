@@ -68,6 +68,10 @@
   .member-results .hit{padding:9px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;cursor:pointer;background:#fff}
   .member-results .hit:hover{background:#f0f7f2}
   .role-badge{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:700;background:var(--green-soft);color:var(--green-dark)}
+  .live-badge{display:inline-flex;gap:7px;align-items:center;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.55);color:#fff;border-radius:20px;padding:4px 12px;font-size:13px;font-weight:700}
+  .live-dot{width:10px;height:10px;border-radius:50%;background:#7dffb0;box-shadow:0 0 0 0 rgba(125,255,176,.7);animation:pulse 1.6s infinite}
+  .live-badge.offline .live-dot{background:#ffc46b;animation:none;box-shadow:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(125,255,176,.7)}70%{box-shadow:0 0 0 8px rgba(125,255,176,0)}100%{box-shadow:0 0 0 0 rgba(125,255,176,0)}}
   @media (max-width:600px){ header h1{font-size:17px} .wrap{padding:14px 10px 50px} th,td{padding:8px} }
   @media print{
     header,#btn-back,.danger,.tabs,.toolbar,.nav-tabs,.refresh-bar,.no-print{display:none !important}
@@ -84,6 +88,7 @@
     <div class="sub">সব user আর mess-এর তথ্য এক জায়গায়</div>
   </div>
   <div class="spacer"></div>
+  <span id="live-indicator" class="live-badge hidden"><span class="live-dot"></span><span id="live-text">লাইভ</span></span>
   <span id="admin-email" class="sub hidden"></span>
   <button id="btn-refresh" class="btn-ghost hidden" type="button">↻ আবার লোড করো</button>
   <button id="btn-signout" class="btn-ghost hidden" type="button">Sign out</button>
@@ -114,7 +119,7 @@
   <!-- access নেই -->
   <div id="view-denied" class="card login-box hidden">
     <h2>দুঃখিত, access নেই</h2>
-    <p>এই অ্যাকাউন্ট দিয়ে admin panel-এ ঢোকা যাবে না। শুধু admin-এর ইমেইল দিয়েই ঢোকা যায়।</p>
+    <p>এই অ্যাকাউন্ট দিয়ে admin panel-এ ঢোকা যাবে না। শুধু admin তালিকায় থাকা ইমেইল দিয়েই ঢোকা যায়।</p>
     <p class="muted" id="denied-email"></p>
     <button id="btn-denied-signout" class="btn-green" type="button">Sign out করে আবার চেষ্টা করো</button>
   </div>
@@ -133,13 +138,14 @@
     </div>
 
     <div class="refresh-bar">
-      <span>সবশেষ লোড: <b id="last-refreshed">—</b></span>
-      <label><input type="checkbox" id="auto-refresh"> প্রতি ১ মিনিটে নিজে নিজে আবার লোড করো</label>
+      <span>সবশেষ আপডেট: <b id="last-refreshed">—</b></span>
+      <span>ডাটা লাইভ আপডেট হয় — নতুন mess বা বদল এলেই নিজে নিজে দেখা যাবে, refresh লাগবে না।</span>
     </div>
 
     <div class="nav-tabs">
       <button type="button" id="nav-messes" class="active">Mess তালিকা</button>
       <button type="button" id="nav-users">User তালিকা</button>
+      <button type="button" id="nav-admins" class="hidden">Admin ব্যবস্থাপনা</button>
     </div>
 
     <div class="card" id="section-messes">
@@ -193,6 +199,25 @@
       </div>
       <p id="users-empty" class="muted hidden">কোনো user পাওয়া যায়নি।</p>
     </div>
+
+    <div class="card hidden" id="section-admins">
+      <h2 style="margin-top:0">Admin ব্যবস্থাপনা</h2>
+      <p class="muted">এই অংশ শুধু প্রধান admin দেখতে পায়। এখানে যাদের ইমেইল যোগ করবে, তারাও এই panel-এ ঢুকে সব mess দেখতে ও মুছতে পারবে — তাই শুধু বিশ্বস্ত মানুষকেই যোগ করো।</p>
+      <p class="notice">নতুন admin-কে একই ইমেইল দিয়ে Google লগইন করতে হবে। ইমেইল যোগ করার পর সে এই panel-এর লিংক খুলে Google দিয়ে লগইন করলেই ঢুকতে পারবে।</p>
+      <div class="toolbar">
+        <input id="new-admin-email" type="email" placeholder="নতুন admin-এর ইমেইল লেখো…" style="flex:1;min-width:220px;margin:0">
+        <button type="button" id="btn-add-admin" class="btn-green">Admin যোগ করো</button>
+      </div>
+      <div id="admin-error" class="error hidden"></div>
+      <p class="notice hidden" id="admin-success"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Admin ইমেইল</th><th>ভূমিকা</th><th>যোগ করা হয়েছে</th><th>যোগ করেছেন</th><th></th></tr></thead>
+          <tbody id="admin-rows"></tbody>
+        </table>
+      </div>
+      <p class="muted">প্রধান admin সবসময় থাকবে, তাকে সরানো যাবে না। অন্য admin সরিয়ে দিলে সে আর panel-এ ঢুকতে পারবে না।</p>
+    </div>
   </div>
 
   <!-- mess-এর বিস্তারিত -->
@@ -240,7 +265,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getFirestore, collection, getDocs, doc, deleteDoc,
-  writeBatch, getCountFromServer
+  writeBatch, getCountFromServer, onSnapshot,
+  getDoc, setDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // এই config public — ওয়েব পেজে থাকা স্বাভাবিক। আসল নিরাপত্তা
@@ -288,7 +314,7 @@ function showError(id, msg) {
 function friendlyError(err) {
   const code = err && err.code ? String(err.code) : "";
   if (code.includes("permission-denied"))
-    return "তথ্য পড়ার অনুমতি পাওয়া যাচ্ছে না। Firestore rules-এর নতুন (v3 admin) সংস্করণ Publish করা হয়েছে কিনা দেখো।";
+    return "তথ্য পড়ার অনুমতি পাওয়া যাচ্ছে না। Firestore rules-এর নতুন (v4 multi-admin) সংস্করণ Publish করা হয়েছে কিনা দেখো।";
   if (code.includes("popup-closed") || code.includes("cancelled-popup"))
     return "লগইনের জানালাটা বন্ধ হয়ে গেছে। আবার চেষ্টা করো।";
   if (code.includes("unauthorized-domain"))
@@ -395,8 +421,7 @@ $("login-password").addEventListener("keydown", (e) => {
   if (e.key === "Enter") $("btn-email-login").click();
 });
 async function doSignOut() {
-  $("auto-refresh").checked = false;
-  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  stopAllListeners();
   try { await signOut(auth); } catch { /* ignore */ }
 }
 $("btn-signout").addEventListener("click", doSignOut);
@@ -407,58 +432,176 @@ let messes = [];
 let currentMess = null;
 let detailCache = {};
 let currentSubId = SUBCOLLECTIONS[0].id;
-let autoTimer = null;
 const memberNameCache = {}; // code -> [সদস্যের নাম] — বারবার পড়া এড়াতে
 
-onAuthStateChanged(auth, (user) => {
+// লাইভ (real-time) listener-এর অবস্থা
+let isAdminSignedIn = false;
+let isMainAdmin = false;
+let adminsUnsub = null;      // admins collection-এর listener (শুধু প্রধান admin)
+let adminsList = [];
+let authCheckSeq = 0;        // পুরোনো লগইন-যাচাইয়ের ফল বাতিল করতে
+let messesUnsub = null;      // messes collection-এর onSnapshot বন্ধ করার function
+let detailUnsubs = [];       // খোলা mess-এর subcollection listener গুলো
+let retryTimer = null;
+let deletingMess = false;
+let memberCountSig = "";     // কোন mess গুলোর জন্য সদস্য-রেকর্ড গোনা হয়েছে
+let countingMembers = false;
+const prevMessUpdated = new Map(); // code -> updatedAt (বদল ধরতে, cache মোছার জন্য)
+
+function denyAccess(user, extraNote) {
+  isAdminSignedIn = false;
+  isMainAdmin = false;
+  stopAllListeners();
+  $("admin-email").classList.add("hidden");
+  $("btn-signout").classList.add("hidden");
+  $("btn-refresh").classList.add("hidden");
+  $("nav-admins").classList.add("hidden");
+  const email = (user.email || "").toLowerCase();
+  $("denied-email").textContent =
+    "লগইন করা অ্যাকাউন্ট: " + (user.email || "(ইমেইল নেই)") +
+    (extraNote ? " — " + extraNote :
+      (!user.emailVerified
+        ? " — এই ইমেইলটা এখনো verified নয়। Google দিয়ে লগইন করো, অথবা আগে ইমেইল verify করো।"
+        : ""));
+  show("view-denied");
+}
+
+onAuthStateChanged(auth, async (user) => {
+  const seq = ++authCheckSeq;
   if (!user) {
+    isAdminSignedIn = false;
+    isMainAdmin = false;
+    stopAllListeners();
     $("admin-email").classList.add("hidden");
     $("btn-signout").classList.add("hidden");
     $("btn-refresh").classList.add("hidden");
+    $("nav-admins").classList.add("hidden");
     show("view-login");
     return;
   }
   const email = (user.email || "").toLowerCase();
-  if (email !== ADMIN_EMAIL || user.emailVerified !== true) {
-    // admin নয় — কোনো তথ্য লোড করা হবে না
-    $("admin-email").classList.add("hidden");
-    $("btn-signout").classList.add("hidden");
-    $("btn-refresh").classList.add("hidden");
-    $("denied-email").textContent =
-      "লগইন করা অ্যাকাউন্ট: " + (user.email || "(ইমেইল নেই)") +
-      (email === ADMIN_EMAIL && !user.emailVerified
-        ? " — এই ইমেইলটা এখনো verified নয়। Google দিয়ে লগইন করো, অথবা আগে ইমেইল verify করো।"
-        : "");
-    show("view-denied");
-    return;
+  if (!email || user.emailVerified !== true) { denyAccess(user); return; }
+
+  // Gate: প্রধান admin, অথবা admins/{email} তালিকায় থাকা admin।
+  // Gate পাশ না হলে কোনো listener চালু হবে না।
+  let allowed = email === ADMIN_EMAIL;
+  if (!allowed) {
+    show("view-loading");
+    try {
+      const snap = await getDoc(doc(db, "admins", email));
+      allowed = snap.exists();
+    } catch (err) {
+      if (seq !== authCheckSeq) return;
+      denyAccess(user, "admin তালিকা যাচাই করা যায়নি। Firestore rules-এর v4 (multi-admin) সংস্করণ Publish করা হয়েছে কিনা দেখো।");
+      return;
+    }
+    if (seq !== authCheckSeq) return; // এর মধ্যে লগইন অবস্থা বদলে গেছে
   }
-  $("admin-email").textContent = user.email;
+  if (!allowed) { denyAccess(user); return; }
+
+  isAdminSignedIn = true;
+  isMainAdmin = email === ADMIN_EMAIL;
+  $("admin-email").textContent = user.email + (isMainAdmin ? " (প্রধান admin)" : " (admin)");
   $("admin-email").classList.remove("hidden");
   $("btn-signout").classList.remove("hidden");
   $("btn-refresh").classList.remove("hidden");
+  $("nav-admins").classList.toggle("hidden", !isMainAdmin);
+  if (!isMainAdmin) showSection("messes");
   show("view-main");
-  loadMesses();
+  startMessesListener();
+  if (isMainAdmin) startAdminsListener();
 });
 
-// ---------- mess তালিকা ----------
-async function loadMesses() {
+// ---------- mess তালিকা (লাইভ / real-time) ----------
+function setLiveState(state) {
+  const badge = $("live-indicator");
+  if (!isAdminSignedIn || state === "hidden") { badge.classList.add("hidden"); return; }
+  badge.classList.remove("hidden");
+  badge.classList.toggle("offline", state !== "live");
+  $("live-text").textContent =
+    state === "live" ? "লাইভ" :
+    state === "connecting" ? "সংযোগ হচ্ছে…" :
+    "সংযোগ বিচ্ছিন্ন — আবার চেষ্টা হচ্ছে";
+}
+function stampUpdated() {
+  $("last-refreshed").textContent =
+    new Date().toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+}
+window.addEventListener("offline", () => { if (isAdminSignedIn) setLiveState("offline"); });
+window.addEventListener("online", () => {
+  if (isAdminSignedIn && !messesUnsub) startMessesListener();
+});
+
+function startMessesListener() {
+  if (!isAdminSignedIn || messesUnsub) return;
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  setLiveState(messes.length ? "live" : "connecting");
+  if (!messes.length) $("list-loading").classList.remove("hidden");
+  messesUnsub = onSnapshot(collection(db, "messes"), { includeMetadataChanges: true },
+    (snap) => {
+      const fresh = snap.docs.map((d) => ({ code: d.id, ...d.data() }));
+      fresh.sort((a, b) => updatedMillis(b) - updatedMillis(a));
+      // যে mess বদলেছে/নতুন/মুছেছে, তার সদস্য-নামের cache মুছে দাও —
+      // পরের নাম-search-এ নতুন করে পড়া হবে
+      const seen = new Set();
+      for (const m of fresh) {
+        seen.add(m.code);
+        const up = updatedMillis(m);
+        if (prevMessUpdated.has(m.code) && prevMessUpdated.get(m.code) !== up)
+          delete memberNameCache[m.code];
+        prevMessUpdated.set(m.code, up);
+      }
+      for (const code of [...prevMessUpdated.keys()]) {
+        if (!seen.has(code)) { prevMessUpdated.delete(code); delete memberNameCache[code]; }
+      }
+      messes = fresh;
+      showError("main-error", "");
+      $("list-loading").classList.add("hidden");
+      renderStats();
+      renderList();
+      renderUsers();
+      countMemberRecords();
+      // detail খোলা থাকলে তার header-ও লাইভ বদলাও
+      if (currentMess) {
+        const upd = messes.find((m) => m.code === currentMess.code);
+        if (upd) { currentMess = upd; renderDetailHeader(); }
+      }
+      stampUpdated();
+      setLiveState(snap.metadata.fromCache ? "offline" : "live");
+    },
+    (err) => {
+      // listener বন্ধ হয়ে গেছে; আগের ডাটা দেখানো থাকবে, নিজে আবার চেষ্টা হবে
+      messesUnsub = null;
+      $("list-loading").classList.add("hidden");
+      setLiveState("offline");
+      showError("main-error", friendlyError(err) + " আগের ডাটাই দেখানো হচ্ছে, সংযোগ ফিরলেই লাইভ আপডেট আবার চালু হবে।");
+      if (isAdminSignedIn && !retryTimer) {
+        retryTimer = setTimeout(() => { retryTimer = null; startMessesListener(); }, 10000);
+      }
+    });
+}
+
+function stopDetailListeners() {
+  for (const unsub of detailUnsubs) { try { unsub(); } catch { /* ignore */ } }
+  detailUnsubs = [];
+}
+function stopAllListeners() {
+  stopDetailListeners();
+  if (adminsUnsub) { try { adminsUnsub(); } catch { /* ignore */ } adminsUnsub = null; }
+  if (messesUnsub) { try { messesUnsub(); } catch { /* ignore */ } messesUnsub = null; }
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  setLiveState("hidden");
+}
+
+// "আবার লোড করো" বোতাম: listener বন্ধ থাকলে আবার চালু, আর সদস্য-রেকর্ড
+// সংখ্যা ও নামের cache নতুন করে হিসাব (ডাটা এমনিতেই লাইভ আসে)
+function loadMesses() {
   showError("main-error", "");
-  $("list-loading").classList.remove("hidden");
-  try {
-    const snap = await getDocs(collection(db, "messes"));
-    messes = snap.docs.map((d) => ({ code: d.id, ...d.data() }));
-    messes.sort((a, b) => updatedMillis(b) - updatedMillis(a));
-    renderStats();
-    renderList();
-    renderUsers();
-    countMemberRecords();
-    $("last-refreshed").textContent =
-      new Date().toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit", second: "2-digit" });
-  } catch (err) {
-    showError("main-error", friendlyError(err));
-  } finally {
-    $("list-loading").classList.add("hidden");
-  }
+  for (const code of Object.keys(memberNameCache)) delete memberNameCache[code];
+  memberCountSig = "";
+  countMemberRecords();
+  if (!messesUnsub) startMessesListener();
+  else stampUpdated();
 }
 
 function renderStats() {
@@ -484,6 +627,9 @@ function renderStats() {
 
 async function countMemberRecords() {
   if (messes.length > 100) { $("stat-members").textContent = "—"; return; }
+  const sig = messes.map((m) => m.code).sort().join(",");
+  if (sig === memberCountSig || countingMembers) return;
+  countingMembers = true;
   try {
     let total = 0;
     for (const m of messes) {
@@ -491,7 +637,9 @@ async function countMemberRecords() {
       total += c.data().count;
     }
     $("stat-members").textContent = total.toLocaleString("bn-BD");
+    memberCountSig = sig;
   } catch { $("stat-members").textContent = "—"; }
+  finally { countingMembers = false; }
 }
 
 function visibleMesses() {
@@ -546,26 +694,18 @@ $("btn-csv-messes").addEventListener("click", () => {
   downloadCsv("messkotha-mess-list.csv", rows);
 });
 
-// ---------- নিজে নিজে আবার লোড ----------
-$("auto-refresh").addEventListener("change", () => {
-  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
-  if ($("auto-refresh").checked) {
-    autoTimer = setInterval(() => {
-      if (document.visibilityState === "visible" &&
-          !$("view-main").classList.contains("hidden")) loadMesses();
-    }, 60000);
-  }
-});
-
 // ---------- User তালিকা ----------
 function showSection(which) {
   $("section-messes").classList.toggle("hidden", which !== "messes");
   $("section-users").classList.toggle("hidden", which !== "users");
+  $("section-admins").classList.toggle("hidden", which !== "admins" || !isMainAdmin);
   $("nav-messes").classList.toggle("active", which === "messes");
   $("nav-users").classList.toggle("active", which === "users");
+  $("nav-admins").classList.toggle("active", which === "admins");
 }
 $("nav-messes").addEventListener("click", () => showSection("messes"));
 $("nav-users").addEventListener("click", () => showSection("users"));
+$("nav-admins").addEventListener("click", () => { if (isMainAdmin) showSection("admins"); });
 
 function buildUsers() {
   const map = new Map();
@@ -604,6 +744,92 @@ function renderUsers() {
   }
 }
 $("user-search").addEventListener("input", renderUsers);
+
+// ---------- Admin ব্যবস্থাপনা (শুধু প্রধান admin) ----------
+function startAdminsListener() {
+  if (!isMainAdmin || adminsUnsub) return;
+  renderAdmins(); // প্রধান admin-এর row আগেই দেখাও, তালিকা লাইভ আসবে
+  adminsUnsub = onSnapshot(collection(db, "admins"),
+    (snap) => {
+      adminsList = snap.docs.map((d) => ({ email: d.id, ...d.data() }))
+        .sort((a, b) => String(a.email).localeCompare(String(b.email)));
+      renderAdmins();
+    },
+    (err) => showError("admin-error", friendlyError(err)));
+}
+
+function renderAdmins() {
+  const mainRow = `<tr>
+      <td><b>${esc(ADMIN_EMAIL)}</b></td>
+      <td><span class="role-badge">প্রধান admin</span></td>
+      <td>—</td><td>—</td><td></td>
+    </tr>`;
+  const rows = adminsList.map((a) => `<tr>
+      <td><b>${esc(a.email)}</b></td>
+      <td><span class="role-badge">admin</span></td>
+      <td>${esc(fmtDate(a.addedAt))}</td>
+      <td>${esc(a.addedBy || "—")}</td>
+      <td><button type="button" class="small-btn" data-remove-admin="${esc(a.email)}">সরিয়ে দাও</button></td>
+    </tr>`).join("");
+  $("admin-rows").innerHTML = mainRow + rows +
+    (adminsList.length ? "" :
+      `<tr><td colspan="5" class="muted">এখনো অন্য কোনো admin যোগ করা হয়নি।</td></tr>`);
+  for (const btn of document.querySelectorAll("[data-remove-admin]")) {
+    btn.addEventListener("click", () => removeAdmin(btn.dataset.removeAdmin));
+  }
+}
+
+function adminMsg(ok, text) {
+  showError("admin-error", ok ? "" : text);
+  const el = $("admin-success");
+  el.textContent = ok ? text : "";
+  el.classList.toggle("hidden", !ok);
+}
+
+async function addAdmin() {
+  if (!isMainAdmin) return;
+  const email = $("new-admin-email").value.trim().toLowerCase();
+  adminMsg(true, "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    adminMsg(false, "ঠিকমতো ইমেইল লেখো, যেমন: name@gmail.com"); return;
+  }
+  if (email === ADMIN_EMAIL) {
+    adminMsg(false, "এটা প্রধান admin-এর ইমেইল — সে সবসময়ই admin, আলাদা করে যোগ করতে হবে না।"); return;
+  }
+  if (adminsList.some((a) => a.email === email)) {
+    adminMsg(false, "এই ইমেইল আগেই admin তালিকায় আছে।"); return;
+  }
+  const btn = $("btn-add-admin");
+  btn.disabled = true;
+  try {
+    const existing = await getDoc(doc(db, "admins", email));
+    if (existing.exists()) { adminMsg(false, "এই ইমেইল আগেই admin তালিকায় আছে।"); return; }
+    await setDoc(doc(db, "admins", email),
+      { email, addedAt: serverTimestamp(), addedBy: ADMIN_EMAIL });
+    $("new-admin-email").value = "";
+    adminMsg(true, email + " admin হিসেবে যোগ হয়েছে। তাকে বলো একই ইমেইল দিয়ে Google লগইন করে panel-এ ঢুকতে।");
+  } catch (err) {
+    adminMsg(false, friendlyError(err));
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("btn-add-admin").addEventListener("click", addAdmin);
+$("new-admin-email").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") addAdmin();
+});
+
+async function removeAdmin(email) {
+  if (!isMainAdmin || !email || email === ADMIN_EMAIL) return;
+  if (!confirm(email + " কে admin তালিকা থেকে সরিয়ে দেবে? সরালে সে আর এই panel-এ ঢুকতে পারবে না।")) return;
+  adminMsg(true, "");
+  try {
+    await deleteDoc(doc(db, "admins", email));
+    adminMsg(true, email + " কে admin তালিকা থেকে সরিয়ে দেওয়া হয়েছে।");
+  } catch (err) {
+    adminMsg(false, friendlyError(err));
+  }
+}
 
 // ---------- সদস্যের নাম দিয়ে খোঁজা ----------
 const MEMBER_SCAN_CAP = 100;
@@ -659,7 +885,20 @@ $("member-search").addEventListener("keydown", (e) => {
 });
 
 // ---------- mess-এর বিস্তারিত ----------
+function renderDetailHeader() {
+  const m = currentMess;
+  if (!m) return;
+  $("detail-title").textContent = m.name || "(নাম নেই)";
+  $("detail-kv").innerHTML = `
+    <div><b>Join code:</b> <span class="code">${esc(m.code)}</span></div>
+    <div><b>মালিক (owner UID):</b> <span class="uid">${esc(m.ownerUid || "—")}</span></div>
+    <div><b>সদস্য সংখ্যা:</b> ${Array.isArray(m.memberUids) ? m.memberUids.length.toLocaleString("bn-BD") : "—"}</div>
+    <div><b>সবশেষ বদল:</b> ${esc(fmtDate(m.updatedAt))}</div>
+    <div style="grid-column:1/-1"><b>সদস্যদের UID:</b> <span class="uid">${esc(Array.isArray(m.memberUids) ? m.memberUids.join(", ") : "—")}</span></div>`;
+}
+
 function openDetail(code) {
+  stopDetailListeners(); // আগের mess-এর listener বন্ধ
   currentMess = messes.find((m) => m.code === code) || { code };
   detailCache = {};
   show("view-detail");
@@ -670,14 +909,9 @@ function openDetail(code) {
   $("btn-delete").disabled = true;
   $("delete-code-hint").textContent = code;
 
-  const m = currentMess;
-  $("detail-title").textContent = m.name || "(নাম নেই)";
-  $("detail-kv").innerHTML = `
-    <div><b>Join code:</b> <span class="code">${esc(m.code)}</span></div>
-    <div><b>মালিক (owner UID):</b> <span class="uid">${esc(m.ownerUid || "—")}</span></div>
-    <div><b>সদস্য সংখ্যা:</b> ${Array.isArray(m.memberUids) ? m.memberUids.length.toLocaleString("bn-BD") : "—"}</div>
-    <div><b>সবশেষ বদল:</b> ${esc(fmtDate(m.updatedAt))}</div>
-    <div style="grid-column:1/-1"><b>সদস্যদের UID:</b> <span class="uid">${esc(Array.isArray(m.memberUids) ? m.memberUids.join(", ") : "—")}</span></div>`;
+  renderDetailHeader();
+  for (const id of ["sum-members", "sum-meals", "sum-bazar", "sum-deposits", "sum-bills"])
+    $(id).textContent = "…";
 
   $("detail-tabs").innerHTML = SUBCOLLECTIONS.map((s, i) =>
     `<button type="button" data-sub="${esc(s.id)}" class="${i === 0 ? "active" : ""}">${esc(s.label)}</button>`
@@ -689,9 +923,51 @@ function openDetail(code) {
       loadSubcollection(btn.dataset.sub);
     });
   }
-  loadSubcollection(SUBCOLLECTIONS[0].id);
-  loadDetailSummary(code);
+  currentSubId = SUBCOLLECTIONS[0].id;
+  $("detail-loading").classList.remove("hidden");
+  $("detail-table-wrap").innerHTML = "";
+  $("detail-count").textContent = "";
+  startDetailListeners(code);
   window.scrollTo({ top: 0 });
+}
+
+// খোলা mess-এর সব subcollection-এ লাইভ listener — detail খোলা থাকলেই
+// শুধু চলবে, বন্ধ করলে/অন্য mess খুললে/sign out করলে সব unsubscribe হবে
+function startDetailListeners(code) {
+  for (const sub of SUBCOLLECTIONS) {
+    const unsub = onSnapshot(collection(db, "messes", code, sub.id),
+      (snap) => {
+        if (!currentMess || currentMess.code !== code) return;
+        const docs = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
+        detailCache[sub.id] = docs;
+        if (sub.id === "members") {
+          // নাম-search-এর cache লাইভ তথ্য দিয়ে হালনাগাদ রাখো
+          memberNameCache[code] = docs
+            .filter((d) => d.deleted !== true && d.name)
+            .map((d) => String(d.name));
+        }
+        renderSummaryPart(sub.id, docs);
+        if (currentSubId === sub.id) {
+          $("detail-loading").classList.add("hidden");
+          renderSubTable(sub.label, docs);
+        }
+        stampUpdated();
+      },
+      (err) => {
+        if (deletingMess || !currentMess || currentMess.code !== code) return;
+        showError("detail-error", friendlyError(err));
+      });
+    detailUnsubs.push(unsub);
+  }
+}
+
+function renderSummaryPart(subId, docs) {
+  const alive = docs.filter((d) => d.deleted !== true).length;
+  if (subId === "members") $("sum-members").textContent = bn(alive);
+  else if (subId === "meals") $("sum-meals").textContent = bn(alive);
+  else if (subId === "bazarExpenses") $("sum-bazar").textContent = fmtTaka(sumMoney(docs));
+  else if (subId === "deposits") $("sum-deposits").textContent = fmtTaka(sumMoney(docs));
+  else if (subId === "fixedBills") $("sum-bills").textContent = fmtTaka(sumMoney(docs));
 }
 
 // টাকার field খোঁজা: অ্যাপে আসল field হলো "amount", তবু অন্য নামও দেখা হয়
@@ -709,36 +985,6 @@ function sumMoney(docs) {
   }
   return found ? total : null;
 }
-async function fetchSub(code, subId) {
-  if (detailCache[subId]) return detailCache[subId];
-  const snap = await getDocs(collection(db, "messes", code, subId));
-  const docs = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
-  detailCache[subId] = docs;
-  return docs;
-}
-async function loadDetailSummary(code) {
-  for (const id of ["sum-members", "sum-meals", "sum-bazar", "sum-deposits", "sum-bills"])
-    $(id).textContent = "…";
-  try {
-    const [members, meals, bazar, deposits, bills] = await Promise.all([
-      fetchSub(code, "members"), fetchSub(code, "meals"),
-      fetchSub(code, "bazarExpenses"), fetchSub(code, "deposits"),
-      fetchSub(code, "fixedBills")
-    ]);
-    if (!currentMess || currentMess.code !== code) return; // এর মধ্যে অন্য mess খুলেছে
-    const alive = (docs) => docs.filter((d) => d.deleted !== true).length;
-    $("sum-members").textContent = bn(alive(members));
-    $("sum-meals").textContent = bn(alive(meals));
-    $("sum-bazar").textContent = fmtTaka(sumMoney(bazar));
-    $("sum-deposits").textContent = fmtTaka(sumMoney(deposits));
-    $("sum-bills").textContent = fmtTaka(sumMoney(bills));
-  } catch (err) {
-    for (const id of ["sum-members", "sum-meals", "sum-bazar", "sum-deposits", "sum-bills"])
-      $(id).textContent = "—";
-    showError("detail-error", friendlyError(err));
-  }
-}
-
 $("btn-print").addEventListener("click", () => window.print());
 $("btn-csv-tab").addEventListener("click", () => {
   const docs = detailCache[currentSubId] || [];
@@ -755,26 +1001,26 @@ $("btn-csv-tab").addEventListener("click", () => {
   downloadCsv("messkotha-" + (currentMess ? currentMess.code : "mess") + "-" + currentSubId + ".csv", rows);
 });
 
-$("btn-back").addEventListener("click", () => { show("view-main"); });
+$("btn-back").addEventListener("click", () => {
+  stopDetailListeners();
+  currentMess = null;
+  show("view-main");
+});
 
 const PREFERRED_KEYS = ["name", "messName", "monthYear", "phone", "amount", "mealCount",
   "date", "isClosed", "deleted", "updatedAt"];
-async function loadSubcollection(subId) {
+function loadSubcollection(subId) {
   currentSubId = subId;
-  const label = (SUBCOLLECTIONS.find((s) => s.id === subId) || {}).label || subId;
+  const label = (SUBCOLLECTIONS.find((x) => x.id === subId) || {}).label || subId;
   showError("detail-error", "");
-  if (detailCache[subId]) { renderSubTable(label, detailCache[subId]); return; }
-  $("detail-loading").classList.remove("hidden");
-  $("detail-table-wrap").innerHTML = "";
-  $("detail-count").textContent = "";
-  try {
-    const docs = await fetchSub(currentMess.code, subId);
-    if (currentSubId !== subId) return;
-    renderSubTable(label, docs);
-  } catch (err) {
-    showError("detail-error", friendlyError(err));
-  } finally {
+  if (detailCache[subId]) {
     $("detail-loading").classList.add("hidden");
+    renderSubTable(label, detailCache[subId]);
+  } else {
+    // listener-এর প্রথম snapshot এলেই table নিজে নিজে বসে যাবে
+    $("detail-loading").classList.remove("hidden");
+    $("detail-table-wrap").innerHTML = "";
+    $("detail-count").textContent = "";
   }
 }
 
@@ -814,6 +1060,8 @@ $("btn-delete").addEventListener("click", async () => {
   if ($("delete-confirm").value.trim() !== code) return;
   showError("delete-error", "");
   $("btn-delete").disabled = true;
+  deletingMess = true;
+  stopDetailListeners(); // মোছার সময় listener-এর ঝামেলা/ভুল এড়াতে
   const progress = $("delete-progress");
   progress.classList.remove("hidden");
   try {
@@ -832,15 +1080,13 @@ $("btn-delete").addEventListener("click", async () => {
     progress.textContent = "মুছছি… mess-এর মূল রেকর্ড";
     await deleteDoc(doc(db, "messes", code));
     progress.textContent = "হয়ে গেছে — mess মুছে ফেলা হয়েছে।";
-    messes = messes.filter((m) => m.code !== code);
     delete memberNameCache[code];
     currentMess = null;
-    renderStats();
-    renderList();
-    renderUsers();
-    countMemberRecords();
+    deletingMess = false;
+    // তালিকা/dashboard লাইভ listener দিয়েই আপডেট হয়ে যাবে
     show("view-main");
   } catch (err) {
+    deletingMess = false;
     showError("delete-error", friendlyError(err));
     progress.classList.add("hidden");
     $("btn-delete").disabled = $("delete-confirm").value.trim() !== code;
