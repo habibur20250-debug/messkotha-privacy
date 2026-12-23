@@ -57,7 +57,24 @@
   .danger h3{color:var(--red);margin-top:0}
   .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 24px;font-size:14px;margin:10px 0}
   .kv b{color:var(--muted);font-weight:600}
+  select{font:inherit;padding:9px 10px;border:1px solid var(--border);border-radius:10px;background:#fff}
+  .small-btn{padding:3px 9px;font-size:12px;border-radius:7px;margin-left:6px;white-space:nowrap}
+  .uid-copy{cursor:pointer;text-decoration:underline dotted}
+  .nav-tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .nav-tabs button.active{background:var(--green);color:#fff;border-color:var(--green)}
+  .refresh-bar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:14px;font-size:14px;color:var(--muted)}
+  .refresh-bar label{display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer}
+  .member-results{margin-top:10px}
+  .member-results .hit{padding:9px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;cursor:pointer;background:#fff}
+  .member-results .hit:hover{background:#f0f7f2}
+  .role-badge{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:700;background:var(--green-soft);color:var(--green-dark)}
   @media (max-width:600px){ header h1{font-size:17px} .wrap{padding:14px 10px 50px} th,td{padding:8px} }
+  @media print{
+    header,#btn-back,.danger,.tabs,.toolbar,.nav-tabs,.refresh-bar,.no-print{display:none !important}
+    body{background:#fff} .wrap{max-width:none;padding:0}
+    .card{border:none;box-shadow:none;padding:6px 0}
+    .stat{border:1px solid #bbb}
+  }
 </style>
 </head>
 <body>
@@ -110,13 +127,43 @@
       <div class="stat"><div class="num" id="stat-users">—</div><div class="lbl">মোট user (আলাদা অ্যাকাউন্ট)</div></div>
       <div class="stat"><div class="num" id="stat-members">—</div><div class="lbl">মোট সদস্যের রেকর্ড</div></div>
       <div class="stat"><div class="num" id="stat-last" style="font-size:19px;padding-top:6px">—</div><div class="lbl">সবশেষ বদলানো mess</div></div>
+      <div class="stat"><div class="num" id="stat-today">—</div><div class="lbl">আজ সক্রিয় mess</div></div>
+      <div class="stat"><div class="num" id="stat-week">—</div><div class="lbl">এই সপ্তাহে সক্রিয় mess</div></div>
+      <div class="stat"><div class="num" id="stat-avg">—</div><div class="lbl">গড় সদস্য (প্রতি mess)</div></div>
     </div>
 
-    <div class="card">
+    <div class="refresh-bar">
+      <span>সবশেষ লোড: <b id="last-refreshed">—</b></span>
+      <label><input type="checkbox" id="auto-refresh"> প্রতি ১ মিনিটে নিজে নিজে আবার লোড করো</label>
+    </div>
+
+    <div class="nav-tabs">
+      <button type="button" id="nav-messes" class="active">Mess তালিকা</button>
+      <button type="button" id="nav-users">User তালিকা</button>
+    </div>
+
+    <div class="card" id="section-messes">
       <h2 style="margin-top:0">সব mess</h2>
       <div class="toolbar">
         <input id="search" type="search" placeholder="mess-এর নাম বা join code দিয়ে খোঁজো…">
+        <select id="sort-select" aria-label="সাজানো">
+          <option value="recent">সাজাও: সবশেষ বদল আগে</option>
+          <option value="name">সাজাও: নাম অনুযায়ী</option>
+          <option value="members">সাজাও: সদস্য সংখ্যা বেশি আগে</option>
+        </select>
+        <select id="filter-select" aria-label="ছাঁকনি">
+          <option value="all">দেখাও: সব mess</option>
+          <option value="today">দেখাও: আজ সক্রিয়</option>
+          <option value="inactive">দেখাও: ৭ দিনের বেশি নিষ্ক্রিয়</option>
+        </select>
+        <button type="button" id="btn-csv-messes">CSV ডাউনলোড</button>
       </div>
+      <div class="toolbar">
+        <input id="member-search" type="search" placeholder="সদস্যের নাম দিয়ে mess খোঁজো…">
+        <button type="button" id="btn-member-search" class="btn-green">সদস্য খোঁজো</button>
+      </div>
+      <p class="muted" id="member-search-note"></p>
+      <div class="member-results" id="member-results"></div>
       <div id="list-loading" class="center hidden"><div class="spinner"></div><p class="muted">mess-এর তালিকা লোড হচ্ছে…</p></div>
       <div class="table-wrap">
         <table id="mess-table">
@@ -128,7 +175,23 @@
         </table>
       </div>
       <p id="list-empty" class="muted hidden">কোনো mess পাওয়া যায়নি।</p>
-      <p class="muted">কোনো mess-এর উপর চাপ দিলে তার ভেতরের সব তথ্য দেখতে পাবে।</p>
+      <p class="muted">কোনো mess-এর উপর চাপ দিলে তার ভেতরের সব তথ্য দেখতে পাবে। Join code-এর পাশের বোতামে code কপি হবে, owner UID-তে চাপ দিলে পুরো UID কপি হবে।</p>
+    </div>
+
+    <div class="card hidden" id="section-users">
+      <h2 style="margin-top:0">সব User</h2>
+      <p class="muted">এখানে শুধু user-এর UID, ভূমিকা আর কোন mess-এ আছে তা দেখা যায়। কারো ইমেইল বা পাসওয়ার্ড এখানে দেখা যায় না — পাসওয়ার্ড কেউই দেখতে পারে না, ইমেইলের তালিকা Firebase Console &gt; Authentication-এ আছে।</p>
+      <div class="toolbar">
+        <input id="user-search" type="search" placeholder="UID বা mess-এর নাম দিয়ে খোঁজো…">
+      </div>
+      <p class="muted" id="users-count"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User UID</th><th>ভূমিকা</th><th>কোন mess-এ আছে</th></tr></thead>
+          <tbody id="user-rows"></tbody>
+        </table>
+      </div>
+      <p id="users-empty" class="muted hidden">কোনো user পাওয়া যায়নি।</p>
     </div>
   </div>
 
@@ -138,6 +201,17 @@
     <div class="card" style="margin-top:14px">
       <h2 id="detail-title" style="margin-top:0">mess</h2>
       <div class="kv" id="detail-kv"></div>
+      <div class="stats" id="detail-summary">
+        <div class="stat"><div class="num" id="sum-members">…</div><div class="lbl">মোট সদস্য রেকর্ড</div></div>
+        <div class="stat"><div class="num" id="sum-meals">…</div><div class="lbl">মোট মিল রেকর্ড</div></div>
+        <div class="stat"><div class="num" id="sum-bazar">…</div><div class="lbl">মোট বাজার</div></div>
+        <div class="stat"><div class="num" id="sum-deposits">…</div><div class="lbl">মোট জমা</div></div>
+        <div class="stat"><div class="num" id="sum-bills">…</div><div class="lbl">মোট বিল</div></div>
+      </div>
+      <div class="toolbar no-print">
+        <button type="button" id="btn-print">রিপোর্ট প্রিন্ট / PDF</button>
+        <button type="button" id="btn-csv-tab">এই tab-এর CSV ডাউনলোড</button>
+      </div>
       <div id="detail-error" class="error hidden"></div>
       <div class="tabs" id="detail-tabs"></div>
       <div id="detail-loading" class="center hidden"><div class="spinner"></div><p class="muted">তথ্য লোড হচ্ছে…</p></div>
@@ -261,6 +335,47 @@ function shortUid(uid) {
   const s = String(uid || "");
   return s.length > 10 ? s.slice(0, 6) + "…" + s.slice(-4) : (s || "—");
 }
+const bn = (n) => Number(n || 0).toLocaleString("bn-BD");
+function fmtTaka(n) {
+  if (n == null || isNaN(n)) return "—";
+  return "৳" + Number(n).toLocaleString("bn-BD", { maximumFractionDigits: 2 });
+}
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(String(text)); }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = String(text); document.body.appendChild(ta);
+    ta.select(); try { document.execCommand("copy"); } catch { /* ignore */ }
+    ta.remove();
+  }
+  if (btn) {
+    const old = btn.textContent;
+    btn.textContent = "কপি হয়েছে ✓";
+    setTimeout(() => { btn.textContent = old; }, 1500);
+  }
+}
+function downloadCsv(filename, rows) {
+  const cell = (v) => {
+    let t = String(v ?? "");
+    if (/^[=+\-@]/.test(t)) t = "'" + t; // Excel formula থেকে সুরক্ষা
+    return '"' + t.replaceAll('"', '""') + '"';
+  };
+  const csv = "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function updatedMillis(m) {
+  const d = toDate(m && m.updatedAt);
+  return d ? d.getTime() : 0;
+}
+function isToday(ms) {
+  if (!ms) return false;
+  const d = new Date(ms), now = new Date();
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+}
 
 // ---------- লগইন ----------
 $("btn-google").addEventListener("click", async () => {
@@ -279,7 +394,11 @@ $("btn-email-login").addEventListener("click", async () => {
 $("login-password").addEventListener("keydown", (e) => {
   if (e.key === "Enter") $("btn-email-login").click();
 });
-async function doSignOut() { try { await signOut(auth); } catch { /* ignore */ } }
+async function doSignOut() {
+  $("auto-refresh").checked = false;
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  try { await signOut(auth); } catch { /* ignore */ }
+}
 $("btn-signout").addEventListener("click", doSignOut);
 $("btn-denied-signout").addEventListener("click", doSignOut);
 $("btn-refresh").addEventListener("click", () => loadMesses());
@@ -287,6 +406,9 @@ $("btn-refresh").addEventListener("click", () => loadMesses());
 let messes = [];
 let currentMess = null;
 let detailCache = {};
+let currentSubId = SUBCOLLECTIONS[0].id;
+let autoTimer = null;
+const memberNameCache = {}; // code -> [সদস্যের নাম] — বারবার পড়া এড়াতে
 
 onAuthStateChanged(auth, (user) => {
   if (!user) {
@@ -325,10 +447,13 @@ async function loadMesses() {
   try {
     const snap = await getDocs(collection(db, "messes"));
     messes = snap.docs.map((d) => ({ code: d.id, ...d.data() }));
-    messes.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+    messes.sort((a, b) => updatedMillis(b) - updatedMillis(a));
     renderStats();
     renderList();
+    renderUsers();
     countMemberRecords();
+    $("last-refreshed").textContent =
+      new Date().toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit", second: "2-digit" });
   } catch (err) {
     showError("main-error", friendlyError(err));
   } finally {
@@ -347,6 +472,14 @@ function renderStats() {
   const last = messes[0];
   $("stat-last").textContent = last ? (last.name || last.code) : "—";
   $("stat-last").title = last ? fmtDate(last.updatedAt) : "";
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  $("stat-today").textContent = bn(messes.filter((m) => isToday(updatedMillis(m))).length);
+  $("stat-week").textContent = bn(messes.filter((m) => updatedMillis(m) >= weekAgo).length);
+  const totalMembers = messes.reduce(
+    (sum, m) => sum + (Array.isArray(m.memberUids) ? m.memberUids.length : 0), 0);
+  $("stat-avg").textContent = messes.length
+    ? (totalMembers / messes.length).toLocaleString("bn-BD", { maximumFractionDigits: 1 })
+    : "—";
 }
 
 async function countMemberRecords() {
@@ -361,24 +494,169 @@ async function countMemberRecords() {
   } catch { $("stat-members").textContent = "—"; }
 }
 
-function renderList() {
+function visibleMesses() {
   const q = $("search").value.trim().toLowerCase();
-  const rows = messes.filter((m) =>
+  const filter = $("filter-select").value;
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  let rows = messes.filter((m) =>
     !q || String(m.name || "").toLowerCase().includes(q) || m.code.toLowerCase().includes(q));
+  if (filter === "today") rows = rows.filter((m) => isToday(updatedMillis(m)));
+  if (filter === "inactive") rows = rows.filter((m) => updatedMillis(m) < weekAgo);
+  const sort = $("sort-select").value;
+  rows = [...rows].sort((a, b) => {
+    if (sort === "name") return String(a.name || "").localeCompare(String(b.name || ""), "bn");
+    if (sort === "members")
+      return (Array.isArray(b.memberUids) ? b.memberUids.length : 0) -
+             (Array.isArray(a.memberUids) ? a.memberUids.length : 0);
+    return updatedMillis(b) - updatedMillis(a);
+  });
+  return rows;
+}
+
+function renderList() {
+  const rows = visibleMesses();
   $("mess-rows").innerHTML = rows.map((m) => `
     <tr class="clickable" data-code="${esc(m.code)}">
       <td><b>${esc(m.name || "(নাম নেই)")}</b></td>
-      <td><span class="code">${esc(m.code)}</span></td>
-      <td><span class="uid" title="${esc(m.ownerUid || "")}">${esc(shortUid(m.ownerUid))}</span></td>
-      <td>${Array.isArray(m.memberUids) ? m.memberUids.length.toLocaleString("bn-BD") : "—"}</td>
+      <td><span class="code">${esc(m.code)}</span><button type="button" class="small-btn" data-copy="${esc(m.code)}">কপি</button></td>
+      <td><span class="uid uid-copy" data-copy="${esc(m.ownerUid || "")}" title="চাপ দিলে পুরো UID কপি হবে: ${esc(m.ownerUid || "")}">${esc(shortUid(m.ownerUid))}</span></td>
+      <td>${Array.isArray(m.memberUids) ? bn(m.memberUids.length) : "—"}</td>
       <td>${esc(fmtDate(m.updatedAt))}</td>
     </tr>`).join("");
   $("list-empty").classList.toggle("hidden", rows.length > 0);
   for (const tr of document.querySelectorAll("#mess-rows tr")) {
     tr.addEventListener("click", () => openDetail(tr.dataset.code));
   }
+  for (const el of document.querySelectorAll("#mess-rows [data-copy]")) {
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      copyText(el.dataset.copy, el.tagName === "BUTTON" ? el : null);
+    });
+  }
 }
 $("search").addEventListener("input", renderList);
+$("sort-select").addEventListener("change", renderList);
+$("filter-select").addEventListener("change", renderList);
+$("btn-csv-messes").addEventListener("click", () => {
+  const rows = [["mess-এর নাম", "Join code", "Owner UID", "সদস্য সংখ্যা", "সবশেষ বদল"]];
+  for (const m of visibleMesses()) {
+    rows.push([m.name || "", m.code, m.ownerUid || "",
+      Array.isArray(m.memberUids) ? m.memberUids.length : "", fmtDate(m.updatedAt)]);
+  }
+  downloadCsv("messkotha-mess-list.csv", rows);
+});
+
+// ---------- নিজে নিজে আবার লোড ----------
+$("auto-refresh").addEventListener("change", () => {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  if ($("auto-refresh").checked) {
+    autoTimer = setInterval(() => {
+      if (document.visibilityState === "visible" &&
+          !$("view-main").classList.contains("hidden")) loadMesses();
+    }, 60000);
+  }
+});
+
+// ---------- User তালিকা ----------
+function showSection(which) {
+  $("section-messes").classList.toggle("hidden", which !== "messes");
+  $("section-users").classList.toggle("hidden", which !== "users");
+  $("nav-messes").classList.toggle("active", which === "messes");
+  $("nav-users").classList.toggle("active", which === "users");
+}
+$("nav-messes").addEventListener("click", () => showSection("messes"));
+$("nav-users").addEventListener("click", () => showSection("users"));
+
+function buildUsers() {
+  const map = new Map();
+  const add = (uid, mess, role) => {
+    if (!uid) return;
+    if (!map.has(uid)) map.set(uid, { uid, roles: new Set(), messes: [] });
+    const u = map.get(uid);
+    u.roles.add(role);
+    if (!u.messes.some((x) => x.code === mess.code))
+      u.messes.push({ name: mess.name || "(নাম নেই)", code: mess.code, role });
+  };
+  for (const m of messes) {
+    add(m.ownerUid, m, "মালিক");
+    if (Array.isArray(m.memberUids))
+      for (const uid of m.memberUids) if (uid !== m.ownerUid) add(uid, m, "সদস্য");
+  }
+  return [...map.values()];
+}
+
+function renderUsers() {
+  const q = $("user-search").value.trim().toLowerCase();
+  const users = buildUsers().filter((u) =>
+    !q || u.uid.toLowerCase().includes(q) ||
+    u.messes.some((m) => m.name.toLowerCase().includes(q) || m.code.toLowerCase().includes(q)));
+  $("users-count").textContent = "মোট " + bn(users.length) + " জন user দেখানো হচ্ছে।";
+  $("user-rows").innerHTML = users.map((u) => `
+    <tr>
+      <td><span class="uid uid-copy" data-copy="${esc(u.uid)}" title="চাপ দিলে পুরো UID কপি হবে">${esc(shortUid(u.uid))}</span></td>
+      <td>${[...u.roles].map((r) => `<span class="role-badge">${esc(r)}</span>`).join(" ")}</td>
+      <td>${u.messes.map((m) =>
+        `<b>${esc(m.name)}</b> <span class="code">${esc(m.code)}</span> (${esc(m.role)})`).join("<br>")}</td>
+    </tr>`).join("");
+  $("users-empty").classList.toggle("hidden", users.length > 0);
+  for (const el of document.querySelectorAll("#user-rows [data-copy]")) {
+    el.addEventListener("click", () => copyText(el.dataset.copy, null));
+  }
+}
+$("user-search").addEventListener("input", renderUsers);
+
+// ---------- সদস্যের নাম দিয়ে খোঁজা ----------
+const MEMBER_SCAN_CAP = 100;
+async function searchByMemberName() {
+  const q = $("member-search").value.trim().toLowerCase();
+  const note = $("member-search-note");
+  const box = $("member-results");
+  box.innerHTML = "";
+  if (!q) { note.textContent = "আগে সদস্যের নাম লেখো।"; return; }
+  const btn = $("btn-member-search");
+  btn.disabled = true;
+  try {
+    const scan = messes.slice(0, MEMBER_SCAN_CAP);
+    const hits = [];
+    let done = 0;
+    for (const m of scan) {
+      if (!memberNameCache[m.code]) {
+        const snap = await getDocs(collection(db, "messes", m.code, "members"));
+        memberNameCache[m.code] = snap.docs
+          .map((d) => d.data())
+          .filter((d) => d.deleted !== true && d.name)
+          .map((d) => String(d.name));
+      }
+      const matched = [...new Set(memberNameCache[m.code]
+        .filter((n) => n.toLowerCase().includes(q)))];
+      if (matched.length) hits.push({ mess: m, matched });
+      done++;
+      note.textContent = "খুঁজছি… " + bn(done) + " / " + bn(scan.length) + "টা mess দেখা হয়েছে।";
+    }
+    note.textContent =
+      (messes.length > MEMBER_SCAN_CAP
+        ? "mess অনেক বেশি, তাই প্রথম " + bn(MEMBER_SCAN_CAP) + "টা mess-এর ভেতর খোঁজা হয়েছে। "
+        : "") +
+      (hits.length ? bn(hits.length) + "টা mess-এ এই নামের সদস্য পাওয়া গেছে — চাপ দিলে mess খুলবে।"
+                   : "এই নামের কোনো সদস্য পাওয়া যায়নি।");
+    box.innerHTML = hits.map((h) => `
+      <div class="hit" data-code="${esc(h.mess.code)}">
+        <b>${esc(h.mess.name || "(নাম নেই)")}</b> <span class="code">${esc(h.mess.code)}</span><br>
+        <span class="muted">সদস্য: ${esc(h.matched.join(", "))}</span>
+      </div>`).join("");
+    for (const el of box.querySelectorAll(".hit")) {
+      el.addEventListener("click", () => openDetail(el.dataset.code));
+    }
+  } catch (err) {
+    note.textContent = friendlyError(err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("btn-member-search").addEventListener("click", searchByMemberName);
+$("member-search").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") searchByMemberName();
+});
 
 // ---------- mess-এর বিস্তারিত ----------
 function openDetail(code) {
@@ -412,14 +690,77 @@ function openDetail(code) {
     });
   }
   loadSubcollection(SUBCOLLECTIONS[0].id);
+  loadDetailSummary(code);
   window.scrollTo({ top: 0 });
 }
+
+// টাকার field খোঁজা: অ্যাপে আসল field হলো "amount", তবু অন্য নামও দেখা হয়
+const MONEY_KEYS = ["amount", "total", "cost", "price", "taka", "value"];
+function sumMoney(docs) {
+  let found = false, total = 0;
+  for (const d of docs) {
+    if (d.deleted === true) continue;
+    for (const k of MONEY_KEYS) {
+      const v = d[k];
+      const n = typeof v === "number" ? v
+        : (typeof v === "string" && v.trim() !== "" ? Number(v.replace(/,/g, "")) : NaN);
+      if (!isNaN(n)) { total += n; found = true; break; }
+    }
+  }
+  return found ? total : null;
+}
+async function fetchSub(code, subId) {
+  if (detailCache[subId]) return detailCache[subId];
+  const snap = await getDocs(collection(db, "messes", code, subId));
+  const docs = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
+  detailCache[subId] = docs;
+  return docs;
+}
+async function loadDetailSummary(code) {
+  for (const id of ["sum-members", "sum-meals", "sum-bazar", "sum-deposits", "sum-bills"])
+    $(id).textContent = "…";
+  try {
+    const [members, meals, bazar, deposits, bills] = await Promise.all([
+      fetchSub(code, "members"), fetchSub(code, "meals"),
+      fetchSub(code, "bazarExpenses"), fetchSub(code, "deposits"),
+      fetchSub(code, "fixedBills")
+    ]);
+    if (!currentMess || currentMess.code !== code) return; // এর মধ্যে অন্য mess খুলেছে
+    const alive = (docs) => docs.filter((d) => d.deleted !== true).length;
+    $("sum-members").textContent = bn(alive(members));
+    $("sum-meals").textContent = bn(alive(meals));
+    $("sum-bazar").textContent = fmtTaka(sumMoney(bazar));
+    $("sum-deposits").textContent = fmtTaka(sumMoney(deposits));
+    $("sum-bills").textContent = fmtTaka(sumMoney(bills));
+  } catch (err) {
+    for (const id of ["sum-members", "sum-meals", "sum-bazar", "sum-deposits", "sum-bills"])
+      $(id).textContent = "—";
+    showError("detail-error", friendlyError(err));
+  }
+}
+
+$("btn-print").addEventListener("click", () => window.print());
+$("btn-csv-tab").addEventListener("click", () => {
+  const docs = detailCache[currentSubId] || [];
+  if (!docs.length) { showError("detail-error", "এই tab-এ ডাউনলোড করার মতো কোনো তথ্য নেই।"); return; }
+  const keySet = new Set();
+  for (const d of docs) for (const k of Object.keys(d)) if (k !== "_id") keySet.add(k);
+  const keys = [...keySet].sort((a, b) => {
+    const ia = PREFERRED_KEYS.indexOf(a), ib = PREFERRED_KEYS.indexOf(b);
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    return a.localeCompare(b);
+  });
+  const rows = [["রেকর্ড ID", ...keys]];
+  for (const d of docs) rows.push([d._id, ...keys.map((k) => fmtValue(k, d[k]))]);
+  downloadCsv("messkotha-" + (currentMess ? currentMess.code : "mess") + "-" + currentSubId + ".csv", rows);
+});
 
 $("btn-back").addEventListener("click", () => { show("view-main"); });
 
 const PREFERRED_KEYS = ["name", "messName", "monthYear", "phone", "amount", "mealCount",
   "date", "isClosed", "deleted", "updatedAt"];
 async function loadSubcollection(subId) {
+  currentSubId = subId;
   const label = (SUBCOLLECTIONS.find((s) => s.id === subId) || {}).label || subId;
   showError("detail-error", "");
   if (detailCache[subId]) { renderSubTable(label, detailCache[subId]); return; }
@@ -427,9 +768,8 @@ async function loadSubcollection(subId) {
   $("detail-table-wrap").innerHTML = "";
   $("detail-count").textContent = "";
   try {
-    const snap = await getDocs(collection(db, "messes", currentMess.code, subId));
-    const docs = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
-    detailCache[subId] = docs;
+    const docs = await fetchSub(currentMess.code, subId);
+    if (currentSubId !== subId) return;
     renderSubTable(label, docs);
   } catch (err) {
     showError("detail-error", friendlyError(err));
@@ -493,9 +833,11 @@ $("btn-delete").addEventListener("click", async () => {
     await deleteDoc(doc(db, "messes", code));
     progress.textContent = "হয়ে গেছে — mess মুছে ফেলা হয়েছে।";
     messes = messes.filter((m) => m.code !== code);
+    delete memberNameCache[code];
     currentMess = null;
     renderStats();
     renderList();
+    renderUsers();
     countMemberRecords();
     show("view-main");
   } catch (err) {
